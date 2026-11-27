@@ -1,0 +1,1074 @@
+
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+from arithmetic import add, sub, inr, dcr
+from flags import calculate_flags
+
+
+# ==========================================================
+# COLOR PALETTE
+# ==========================================================
+
+BG = "#0B0F19"
+PANEL = "#111827"
+BORDER = "#1F2937"
+INPUT_BG = "#1F2937"
+WHITE = "#F9FAFB"
+MUTED = "#9CA3AF"
+BLUE = "#38BDF8"
+GREEN = "#34D399"
+RED = "#F43F5E"
+PURPLE = "#C084FC"
+YELLOW = "#FBBF24"
+
+
+# ==========================================================
+# MAIN WINDOW SETUP
+# ==========================================================
+
+root = tk.Tk()
+root.title("8085 Arithmetic Simulator — Professional Dashboard")
+root.geometry("1120x760")
+root.minsize(1024, 700)
+root.configure(bg=BG)
+
+carry_flag = 0
+flag_labels = {}
+
+# Register selection for INR and DCR
+register_selection = tk.StringVar(value="A")
+
+
+# ==========================================================
+# HELPER FUNCTIONS
+# ==========================================================
+
+def read_hex(entry, field_name):
+    value = entry.get().strip().upper()
+    value = value.replace("0X", "").replace("H", "")
+
+    if value == "":
+        raise ValueError(f"Please enter {field_name}.")
+
+    try:
+        number = int(value, 16)
+    except ValueError:
+        raise ValueError(
+            f"{field_name} must be a valid hexadecimal number."
+        )
+
+    if number < 0 or number > 255:
+        raise ValueError(
+            f"{field_name} must be between 00H and FFH."
+        )
+
+    return number
+
+
+def format_hex(value):
+    return f"{value:02X}H"
+
+
+def update_flags(flags):
+    for flag_name, value in flags.items():
+
+        lbl_card, lbl_val = flag_labels[flag_name]
+
+        if value == 1:
+            lbl_card.config(
+                bg="#064E3B",
+                highlightbackground=GREEN
+            )
+
+            lbl_val.config(
+                text="1",
+                fg=GREEN,
+                bg="#064E3B"
+            )
+
+        else:
+            lbl_card.config(
+                bg=INPUT_BG,
+                highlightbackground=BORDER
+            )
+
+            lbl_val.config(
+                text="0",
+                fg=MUTED,
+                bg=INPUT_BG
+            )
+
+
+def add_log(message):
+    log_box.config(state="normal")
+    log_box.insert(tk.END, "• " + message + "\n")
+    log_box.see(tk.END)
+    log_box.config(state="disabled")
+
+
+# ==========================================================
+# EXECUTION LOGIC
+# ==========================================================
+
+def execute_instruction(operation):
+
+    global carry_flag
+
+    try:
+
+        preserve_carry = False
+        target_entry = None
+
+        # ------------------------------------------
+        # ADD AND SUB: Require both A and B
+        # ------------------------------------------
+
+        if operation in ("ADD", "SUB"):
+
+            accumulator = read_hex(
+                accumulator_entry,
+                "Accumulator A"
+            )
+
+            register_b = read_hex(
+                register_entry,
+                "Register B"
+            )
+
+        # ------------------------------------------
+        # INR AND DCR: Use selected register
+        # ------------------------------------------
+
+        elif operation in ("INR", "DCR"):
+
+            selected = register_selection.get()
+
+            if selected == "A":
+
+                target_entry = accumulator_entry
+
+                operand = read_hex(
+                    accumulator_entry,
+                    "Accumulator A"
+                )
+
+            elif selected == "B":
+
+                target_entry = register_entry
+
+                operand = read_hex(
+                    register_entry,
+                    "Register B"
+                )
+
+            else:
+                return
+
+        else:
+            return
+
+        # ------------------------------------------
+        # ADD INSTRUCTION
+        # ------------------------------------------
+
+        if operation == "ADD":
+
+            data = add(accumulator, register_b)
+
+            result = data["result"]
+            carry = data["carry"]
+            auxiliary_carry = data["auxiliary_carry"]
+
+            target_entry = accumulator_entry
+
+            explanation = (
+                f"ADD: {format_hex(accumulator)} + "
+                f"{format_hex(register_b)} = "
+                f"{format_hex(result)}"
+            )
+
+        # ------------------------------------------
+        # SUB INSTRUCTION
+        # ------------------------------------------
+
+        elif operation == "SUB":
+
+            data = sub(accumulator, register_b)
+
+            result = data["result"]
+            carry = data["carry"]
+            auxiliary_carry = data["auxiliary_carry"]
+
+            target_entry = accumulator_entry
+
+            explanation = (
+                f"SUB: {format_hex(accumulator)} - "
+                f"{format_hex(register_b)} = "
+                f"{format_hex(result)}"
+            )
+
+        # ------------------------------------------
+        # INR INSTRUCTION
+        # ------------------------------------------
+
+        elif operation == "INR":
+
+            data = inr(operand)
+
+            result = data["result"]
+            carry = None
+            auxiliary_carry = data["auxiliary_carry"]
+
+            preserve_carry = True
+
+            explanation = (
+                f"INR {selected}: {format_hex(operand)} + "
+                f"1 = {format_hex(result)}"
+            )
+
+        # ------------------------------------------
+        # DCR INSTRUCTION
+        # ------------------------------------------
+
+        elif operation == "DCR":
+
+            data = dcr(operand)
+
+            result = data["result"]
+            carry = None
+            auxiliary_carry = data["auxiliary_carry"]
+
+            preserve_carry = True
+
+            explanation = (
+                f"DCR {selected}: {format_hex(operand)} - "
+                f"1 = {format_hex(result)}"
+            )
+
+        # ------------------------------------------
+        # CALCULATE CONDITION FLAGS
+        # ------------------------------------------
+
+        flags = calculate_flags(
+            result,
+            auxiliary_carry,
+            carry,
+            previous_carry=carry_flag,
+            preserve_carry=preserve_carry
+        )
+
+        # Save updated carry flag
+        carry_flag = flags["CY"]
+
+        # ------------------------------------------
+        # UPDATE SELECTED REGISTER
+        # ------------------------------------------
+
+        target_entry.delete(0, tk.END)
+
+        target_entry.insert(
+            0,
+            format_hex(result)[:-1]
+        )
+
+        # ------------------------------------------
+        # DISPLAY RESULT
+        # ------------------------------------------
+
+        result_value.config(
+            text=format_hex(result)
+        )
+
+        result_decimal.config(
+            text=f"Decimal: {result}"
+        )
+
+        instruction_status.config(
+            text=f"SUCCESS: {operation} executed cleanly",
+            fg=GREEN
+        )
+
+        # Update flags
+        update_flags(flags)
+
+        # Update execution explanation
+        explanation_label.config(
+            text=explanation
+        )
+
+        # ------------------------------------------
+        # EXECUTION HISTORY
+        # ------------------------------------------
+
+        add_log(
+            f"[{operation}] Result: {format_hex(result)} | "
+            f"S:{flags['S']} Z:{flags['Z']} "
+            f"AC:{flags['AC']} P:{flags['P']} "
+            f"CY:{flags['CY']}"
+        )
+
+    except ValueError as error:
+
+        messagebox.showerror(
+            "Validation Error",
+            str(error)
+        )
+
+
+# ==========================================================
+# RESET LOGIC
+# ==========================================================
+
+def reset_simulator():
+
+    global carry_flag
+
+    accumulator_entry.delete(0, tk.END)
+    accumulator_entry.insert(0, "19")
+
+    register_entry.delete(0, tk.END)
+    register_entry.insert(0, "0F")
+
+    # Default INR/DCR register selection
+    register_selection.set("A")
+
+    carry_flag = 0
+
+    result_value.config(text="00H")
+    result_decimal.config(text="Decimal: 0")
+
+    instruction_status.config(
+        text="System ready. Select an instruction.",
+        fg=MUTED
+    )
+
+    explanation_label.config(
+        text="Awaiting execution command..."
+    )
+
+    update_flags({
+        "S": 0,
+        "Z": 0,
+        "AC": 0,
+        "P": 0,
+        "CY": 0
+    })
+
+    log_box.config(state="normal")
+    log_box.delete("1.0", tk.END)
+    log_box.config(state="disabled")
+
+    add_log("Simulator initialized successfully.")
+
+
+# ==========================================================
+# MAIN DASHBOARD LAYOUT
+# ==========================================================
+
+main_container = tk.Frame(
+    root,
+    bg=BG
+)
+
+main_container.pack(
+    fill="both",
+    expand=True,
+    padx=25,
+    pady=20
+)
+
+
+# ==========================================================
+# TOP HEADER BAR
+# ==========================================================
+
+header_frame = tk.Frame(
+    main_container,
+    bg=BG
+)
+
+header_frame.pack(
+    fill="x",
+    pady=(0, 15)
+)
+
+title_lbl = tk.Label(
+    header_frame,
+    text="8085 MICROPROCESSOR SIMULATOR",
+    font=("Segoe UI", 16, "bold"),
+    fg=WHITE,
+    bg=BG
+)
+
+title_lbl.pack(side="left")
+
+badge_lbl = tk.Label(
+    header_frame,
+    text=" v2.2 PRO ",
+    font=("Segoe UI", 9, "bold"),
+    fg=BG,
+    bg=BLUE
+)
+
+badge_lbl.pack(
+    side="right",
+    pady=5
+)
+
+
+# ==========================================================
+# BODY CONTAINER
+# ==========================================================
+
+body_frame = tk.Frame(
+    main_container,
+    bg=BG
+)
+
+body_frame.pack(
+    fill="both",
+    expand=True
+)
+
+
+# ==========================================================
+# LEFT COLUMN
+# ==========================================================
+
+left_column = tk.Frame(
+    body_frame,
+    bg=BG
+)
+
+left_column.pack(
+    side="left",
+    fill="both",
+    expand=True,
+    padx=(0, 10)
+)
+
+
+# ==========================================================
+# 1. REGISTER INPUT PANEL
+# ==========================================================
+
+input_panel = tk.Frame(
+    left_column,
+    bg=PANEL,
+    highlightbackground=BORDER,
+    highlightthickness=1
+)
+
+input_panel.pack(
+    fill="x",
+    pady=(0, 12)
+)
+
+input_inner = tk.Frame(
+    input_panel,
+    bg=PANEL,
+    padx=16,
+    pady=14
+)
+
+input_inner.pack(fill="x")
+
+
+tk.Label(
+    input_inner,
+    text="OPERAND REGISTERS",
+    font=("Segoe UI", 10, "bold"),
+    fg=BLUE,
+    bg=PANEL
+).grid(
+    row=0,
+    column=0,
+    columnspan=2,
+    sticky="w",
+    pady=(0, 10)
+)
+
+
+tk.Label(
+    input_inner,
+    text="Accumulator (A)",
+    font=("Segoe UI", 9, "bold"),
+    fg=MUTED,
+    bg=PANEL
+).grid(
+    row=1,
+    column=0,
+    sticky="w",
+    padx=(0, 10)
+)
+
+
+tk.Label(
+    input_inner,
+    text="Register (B)",
+    font=("Segoe UI", 9, "bold"),
+    fg=MUTED,
+    bg=PANEL
+).grid(
+    row=1,
+    column=1,
+    sticky="w"
+)
+
+
+accumulator_entry = tk.Entry(
+    input_inner,
+    font=("Consolas", 16, "bold"),
+    bg=INPUT_BG,
+    fg=WHITE,
+    insertbackground=WHITE,
+    relief="flat",
+    justify="center",
+    bd=6
+)
+
+accumulator_entry.grid(
+    row=2,
+    column=0,
+    sticky="ew",
+    padx=(0, 10),
+    pady=6
+)
+
+accumulator_entry.insert(0, "19")
+
+
+register_entry = tk.Entry(
+    input_inner,
+    font=("Consolas", 16, "bold"),
+    bg=INPUT_BG,
+    fg=WHITE,
+    insertbackground=WHITE,
+    relief="flat",
+    justify="center",
+    bd=6
+)
+
+register_entry.grid(
+    row=2,
+    column=1,
+    sticky="ew",
+    pady=6
+)
+
+register_entry.insert(0, "0F")
+
+
+input_inner.grid_columnconfigure(0, weight=1)
+input_inner.grid_columnconfigure(1, weight=1)
+
+
+# Hexadecimal information
+
+tk.Label(
+    input_inner,
+    text="ℹ Hex range: 00H to FFH",
+    font=("Segoe UI", 8),
+    fg=MUTED,
+    bg=PANEL
+).grid(
+    row=3,
+    column=0,
+    columnspan=2,
+    sticky="w",
+    pady=(6, 0)
+)
+
+
+# ==========================================================
+# INR / DCR REGISTER SELECTION DROPDOWN
+# ==========================================================
+
+tk.Label(
+    input_inner,
+    text="INR / DCR Target Register",
+    font=("Segoe UI", 9, "bold"),
+    fg=MUTED,
+    bg=PANEL
+).grid(
+    row=4,
+    column=0,
+    sticky="w",
+    pady=(12, 0)
+)
+
+
+# Dropdown styling
+
+style = ttk.Style()
+
+style.theme_use("clam")
+
+style.configure(
+    "Dark.TCombobox",
+    fieldbackground=INPUT_BG,
+    background=BLUE,
+    foreground=WHITE,
+    arrowcolor=WHITE,
+    bordercolor=BORDER,
+    lightcolor=BORDER,
+    darkcolor=BORDER,
+    padding=6
+)
+
+style.map(
+    "Dark.TCombobox",
+    fieldbackground=[("readonly", INPUT_BG)],
+    foreground=[("readonly", WHITE)],
+    selectbackground=[("readonly", INPUT_BG)],
+    selectforeground=[("readonly", WHITE)]
+)
+
+
+register_dropdown = ttk.Combobox(
+    input_inner,
+    textvariable=register_selection,
+    values=["A", "B"],
+    state="readonly",
+    font=("Segoe UI", 10, "bold"),
+    width=10,
+    style="Dark.TCombobox"
+)
+
+register_dropdown.grid(
+    row=4,
+    column=1,
+    sticky="ew",
+    pady=(12, 0)
+)
+
+
+# ==========================================================
+# 2. EXECUTE INSTRUCTION PANEL
+# ==========================================================
+
+operation_panel = tk.Frame(
+    left_column,
+    bg=BG
+)
+
+operation_panel.pack(
+    fill="x",
+    pady=(0, 12)
+)
+
+
+tk.Label(
+    operation_panel,
+    text="EXECUTE INSTRUCTION",
+    font=("Segoe UI", 10, "bold"),
+    fg=WHITE,
+    bg=BG
+).pack(
+    anchor="w",
+    pady=(0, 8)
+)
+
+
+btn_grid = tk.Frame(
+    operation_panel,
+    bg=BG
+)
+
+btn_grid.pack(fill="x")
+
+
+def create_styled_button(parent, text, color, command):
+
+    btn = tk.Button(
+        parent,
+        text=text,
+        font=("Segoe UI", 10, "bold"),
+        bg=color,
+        fg=BG,
+        activebackground=WHITE,
+        activeforeground=BG,
+        relief="flat",
+        cursor="hand2",
+        height=2,
+        command=command
+    )
+
+    btn.bind(
+        "<Enter>",
+        lambda e: btn.config(bg=WHITE)
+    )
+
+    btn.bind(
+        "<Leave>",
+        lambda e: btn.config(bg=color)
+    )
+
+    return btn
+
+
+create_styled_button(
+    btn_grid,
+    "ADD",
+    BLUE,
+    lambda: execute_instruction("ADD")
+).pack(
+    side="left",
+    expand=True,
+    fill="x",
+    padx=(0, 4)
+)
+
+
+create_styled_button(
+    btn_grid,
+    "SUB",
+    RED,
+    lambda: execute_instruction("SUB")
+).pack(
+    side="left",
+    expand=True,
+    fill="x",
+    padx=4
+)
+
+
+create_styled_button(
+    btn_grid,
+    "INR",
+    GREEN,
+    lambda: execute_instruction("INR")
+).pack(
+    side="left",
+    expand=True,
+    fill="x",
+    padx=4
+)
+
+
+create_styled_button(
+    btn_grid,
+    "DCR",
+    PURPLE,
+    lambda: execute_instruction("DCR")
+).pack(
+    side="left",
+    expand=True,
+    fill="x",
+    padx=(4, 0)
+)
+
+
+# ==========================================================
+# 3. ARITHMETIC RESULT PANEL
+# ==========================================================
+
+result_panel = tk.Frame(
+    left_column,
+    bg=PANEL,
+    highlightbackground=BORDER,
+    highlightthickness=1
+)
+
+result_panel.pack(
+    fill="both",
+    expand=True
+)
+
+result_inner = tk.Frame(
+    result_panel,
+    bg=PANEL,
+    padx=16,
+    pady=20
+)
+
+result_inner.pack(
+    fill="both",
+    expand=True
+)
+
+
+tk.Label(
+    result_inner,
+    text="ARITHMETIC RESULT",
+    font=("Segoe UI", 10, "bold"),
+    fg=BLUE,
+    bg=PANEL
+).pack()
+
+
+result_value = tk.Label(
+    result_inner,
+    text="00H",
+    font=("Consolas", 38, "bold"),
+    fg=GREEN,
+    bg=PANEL
+)
+
+result_value.pack(pady=(10, 2))
+
+
+result_decimal = tk.Label(
+    result_inner,
+    text="Decimal: 0",
+    font=("Consolas", 14, "bold"),
+    fg=WHITE,
+    bg=PANEL
+)
+
+result_decimal.pack(pady=(0, 8))
+
+
+instruction_status = tk.Label(
+    result_inner,
+    text="System ready. Select an instruction.",
+    font=("Segoe UI", 9),
+    fg=MUTED,
+    bg=PANEL
+)
+
+instruction_status.pack()
+
+
+# ==========================================================
+# RIGHT COLUMN
+# ==========================================================
+
+right_column = tk.Frame(
+    body_frame,
+    bg=BG
+)
+
+right_column.pack(
+    side="right",
+    fill="both",
+    expand=True,
+    padx=(10, 0)
+)
+
+
+# ==========================================================
+# 1. STATUS FLAGS PANEL
+# ==========================================================
+
+flags_panel = tk.Frame(
+    right_column,
+    bg=BG
+)
+
+flags_panel.pack(
+    fill="x",
+    pady=(0, 12)
+)
+
+
+tk.Label(
+    flags_panel,
+    text="CONDITION FLAGS (S, Z, AC, P, CY)",
+    font=("Segoe UI", 10, "bold"),
+    fg=WHITE,
+    bg=BG
+).pack(
+    anchor="w",
+    pady=(0, 8)
+)
+
+
+flags_row = tk.Frame(
+    flags_panel,
+    bg=BG
+)
+
+flags_row.pack(fill="x")
+
+
+for flag in ["S", "Z", "AC", "P", "CY"]:
+
+    card = tk.Frame(
+        flags_row,
+        bg=INPUT_BG,
+        highlightbackground=BORDER,
+        highlightthickness=1,
+        padx=6,
+        pady=10
+    )
+
+    card.pack(
+        side="left",
+        expand=True,
+        fill="x",
+        padx=3
+    )
+
+    tk.Label(
+        card,
+        text=flag,
+        font=("Segoe UI", 8, "bold"),
+        fg=MUTED,
+        bg=INPUT_BG
+    ).pack()
+
+    val_lbl = tk.Label(
+        card,
+        text="0",
+        font=("Consolas", 15, "bold"),
+        fg=MUTED,
+        bg=INPUT_BG
+    )
+
+    val_lbl.pack(pady=(2, 0))
+
+    flag_labels[flag] = (card, val_lbl)
+
+
+# ==========================================================
+# 2. EXECUTION DETAILS PANEL
+# ==========================================================
+
+details_box = tk.Frame(
+    right_column,
+    bg=PANEL,
+    highlightbackground=BORDER,
+    highlightthickness=1
+)
+
+details_box.pack(
+    fill="x",
+    pady=(0, 12)
+)
+
+
+details_inner = tk.Frame(
+    details_box,
+    bg=PANEL,
+    padx=16,
+    pady=14
+)
+
+details_inner.pack(fill="x")
+
+
+tk.Label(
+    details_inner,
+    text="EXECUTION DETAILS",
+    font=("Segoe UI", 10, "bold"),
+    fg=BLUE,
+    bg=PANEL
+).pack(anchor="w")
+
+
+explanation_label = tk.Label(
+    details_inner,
+    text="Awaiting execution command...",
+    font=("Segoe UI", 9),
+    fg=WHITE,
+    bg=PANEL,
+    wraplength=440,
+    justify="left",
+    height=3
+)
+
+explanation_label.pack(
+    anchor="w",
+    pady=(6, 0)
+)
+
+
+# ==========================================================
+# 3. LIVE AUDIT LOG PANEL
+# ==========================================================
+
+history_box = tk.Frame(
+    right_column,
+    bg=PANEL,
+    highlightbackground=BORDER,
+    highlightthickness=1
+)
+
+history_box.pack(
+    fill="both",
+    expand=True
+)
+
+
+history_inner = tk.Frame(
+    history_box,
+    bg=PANEL,
+    padx=16,
+    pady=14
+)
+
+history_inner.pack(
+    fill="both",
+    expand=True
+)
+
+
+tk.Label(
+    history_inner,
+    text="LIVE AUDIT LOG",
+    font=("Segoe UI", 10, "bold"),
+    fg=BLUE,
+    bg=PANEL
+).pack(
+    anchor="w",
+    pady=(0, 6)
+)
+
+
+log_box = tk.Text(
+    history_inner,
+    height=6,
+    font=("Consolas", 9),
+    bg=BG,
+    fg=MUTED,
+    relief="flat",
+    state="disabled",
+    wrap="word",
+    bd=4
+)
+
+log_box.pack(
+    fill="both",
+    expand=True
+)
+
+
+# ==========================================================
+# BOTTOM FOOTER ACTION
+# ==========================================================
+
+footer_panel = tk.Frame(
+    main_container,
+    bg=BG
+)
+
+footer_panel.pack(
+    fill="x",
+    pady=(15, 0)
+)
+
+
+tk.Button(
+    footer_panel,
+    text="RESET SIMULATOR",
+    font=("Segoe UI", 9, "bold"),
+    bg=YELLOW,
+    fg=BG,
+    activebackground=WHITE,
+    relief="flat",
+    cursor="hand2",
+    padx=16,
+    pady=8,
+    command=reset_simulator
+).pack(side="right")
+
+
+# ==========================================================
+# BOOTSTRAP
+# ==========================================================
+
+reset_simulator()
+
+root.mainloop()
